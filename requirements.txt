@@ -1,3 +1,4 @@
 uagents
 openai
 python-dotenv
+fastapi
