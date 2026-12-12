@@ -1,0 +1,661 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Habit Coach</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<meta name="claude:search" content="Habit Coach is an interactive habit tracker with a chatty coach. Add habits, check in by typing messages like 'done gym', and watch streaks update while a drill sergeant, grandma or gym bro persona reacts in character. Uses sample habits with no sign-in. Looks like a chat app beside a streak board, plus a panel showing the state the language model is given.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Anton&family=DM+Sans:wght@400;500;700&family=Fraunces:wght@700;800&family=JetBrains+Mono:wght@400;600&family=Saira+Stencil+One&display=swap" rel="stylesheet">
+<style>
+/* Layout: chat on the left, streak board on the right, "under the hood" strip below.
+   The one bold move: each coach re-themes the app (accent hue, display face, avatar). */
+:root {
+  --p-hue: 125;
+  --p-chroma: 0.11;
+  --display: "Saira Stencil One", Impact, "Arial Narrow Bold", sans-serif;
+  --body: "DM Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --mono: "JetBrains Mono", ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+
+  --bg: oklch(0.972 0.006 var(--p-hue));
+  --surface: oklch(0.994 0.003 var(--p-hue));
+  --surface-2: oklch(0.955 0.009 var(--p-hue));
+  --line: oklch(0.88 0.012 var(--p-hue));
+  --fg: oklch(0.24 0.02 var(--p-hue));
+  --muted: oklch(0.49 0.02 var(--p-hue));
+  --accent: oklch(0.5 var(--p-chroma) var(--p-hue));
+  --accent-ink: oklch(0.99 0.003 var(--p-hue));
+  --accent-soft: oklch(0.93 calc(var(--p-chroma) * 0.35) var(--p-hue));
+  --bad: oklch(0.5 0.19 27);
+  --bad-soft: oklch(0.94 0.04 27);
+  --shadow: 0 1px 2px oklch(0.3 0.02 var(--p-hue) / 0.06), 0 8px 24px oklch(0.3 0.02 var(--p-hue) / 0.06);
+}
+:root[data-persona="gran"] {
+  --p-hue: 320; --p-chroma: 0.15;
+  --display: "Fraunces", Georgia, "Times New Roman", serif;
+}
+:root[data-persona="bro"] {
+  --p-hue: 235; --p-chroma: 0.19;
+  --display: "Anton", Impact, "Arial Narrow Bold", sans-serif;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: oklch(0.17 0.014 var(--p-hue));
+    --surface: oklch(0.215 0.016 var(--p-hue));
+    --surface-2: oklch(0.26 0.018 var(--p-hue));
+    --line: oklch(0.35 0.022 var(--p-hue));
+    --fg: oklch(0.94 0.008 var(--p-hue));
+    --muted: oklch(0.72 0.02 var(--p-hue));
+    --accent: oklch(0.78 var(--p-chroma) var(--p-hue));
+    --accent-ink: oklch(0.2 0.03 var(--p-hue));
+    --accent-soft: oklch(0.31 calc(var(--p-chroma) * 0.5) var(--p-hue));
+    --bad: oklch(0.76 0.15 27);
+    --bad-soft: oklch(0.3 0.06 27);
+    --shadow: 0 1px 2px oklch(0 0 0 / 0.3), 0 8px 24px oklch(0 0 0 / 0.25);
+    color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: oklch(0.17 0.014 var(--p-hue));
+  --surface: oklch(0.215 0.016 var(--p-hue));
+  --surface-2: oklch(0.26 0.018 var(--p-hue));
+  --line: oklch(0.35 0.022 var(--p-hue));
+  --fg: oklch(0.94 0.008 var(--p-hue));
+  --muted: oklch(0.72 0.02 var(--p-hue));
+  --accent: oklch(0.78 var(--p-chroma) var(--p-hue));
+  --accent-ink: oklch(0.2 0.03 var(--p-hue));
+  --accent-soft: oklch(0.31 calc(var(--p-chroma) * 0.5) var(--p-hue));
+  --bad: oklch(0.76 0.15 27);
+  --bad-soft: oklch(0.3 0.06 27);
+  --shadow: 0 1px 2px oklch(0 0 0 / 0.3), 0 8px 24px oklch(0 0 0 / 0.25);
+  color-scheme: dark;
+}
+
+* { box-sizing: border-box; }
+body {
+  background: var(--bg);
+  color: var(--fg);
+  font: 400 15px/1.5 var(--body);
+  padding-left: max(16px, env(safe-area-inset-left, 0px));
+  padding-right: max(16px, env(safe-area-inset-right, 0px));
+  padding-block: 20px 40px;
+  transition: background-color .35s ease, color .35s ease;
+}
+.wrap { max-width: 1180px; margin: 0 auto; display: flex; flex-direction: column; gap: 20px; }
+h1, h2, h3, p, ul { margin: 0; }
+ul { padding: 0; list-style: none; }
+button { font: inherit; color: inherit; cursor: pointer; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+
+/* header */
+.top { display: flex; flex-wrap: wrap; align-items: end; justify-content: space-between; gap: 12px 24px; }
+.brand h1 { font: 700 26px/1.1 var(--body); letter-spacing: -0.02em; }
+.brand p { color: var(--muted); max-width: 52ch; margin-top: 6px; text-wrap: balance; }
+.badges { display: flex; flex-wrap: wrap; gap: 8px; }
+.badges li {
+  font: 600 11px/1 var(--mono); letter-spacing: .04em; text-transform: uppercase;
+  padding: 7px 10px; border: 1px solid var(--line); border-radius: 999px; color: var(--muted); background: var(--surface);
+}
+
+/* main grid */
+.grid { display: grid; gap: 20px; grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr); align-items: start; }
+@media (max-width: 900px) { .grid { grid-template-columns: minmax(0, 1fr); } }
+
+.panel { background: var(--surface); border: 1px solid var(--line); border-radius: 16px; box-shadow: var(--shadow); min-width: 0; }
+
+/* chat */
+.chat { display: flex; flex-direction: column; height: min(680px, 86dvh); min-height: 480px; overflow: hidden; }
+.chat-head { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 16px; padding: 14px 16px; border-bottom: 1px solid var(--line); }
+.avatar {
+  width: 48px; height: 48px; flex: none; border-radius: 12px; display: grid; place-items: center;
+  background: var(--accent-soft); color: var(--accent);
+}
+.avatar svg { width: 30px; height: 30px; }
+.who { flex: 1 1 160px; min-width: 0; }
+.coach-name { font: 400 22px/1.1 var(--display); letter-spacing: .01em; }
+:root[data-persona="bro"] .coach-name { letter-spacing: .04em; text-transform: uppercase; }
+:root[data-persona="sergeant"] .coach-name { text-transform: uppercase; }
+.coach-tag { color: var(--muted); font-size: 13px; margin-top: 2px; }
+.seg { display: flex; background: var(--surface-2); border: 1px solid var(--line); border-radius: 10px; padding: 3px; gap: 2px; }
+.seg button {
+  border: 0; background: transparent; padding: 7px 12px; border-radius: 7px; font-weight: 500; font-size: 13px; color: var(--muted);
+  display: inline-flex; align-items: center; gap: 6px;
+}
+.seg button svg { width: 16px; height: 16px; }
+.seg button[aria-checked="true"] { background: var(--accent); color: var(--accent-ink); }
+
+.log { flex: 1; min-height: 0; overflow-y: auto; padding: 16px; display: flex; flex-direction: column; gap: 10px; scroll-behavior: smooth; }
+.msg { max-width: min(88%, 52ch); padding: 10px 13px; border-radius: 14px; overflow-wrap: anywhere; animation: pop .22s ease-out; }
+.msg.coach { align-self: flex-start; background: var(--surface-2); border: 1px solid var(--line); border-top-left-radius: 4px; }
+.msg.user { align-self: flex-end; background: var(--accent); color: var(--accent-ink); border-top-right-radius: 4px; }
+.msg .by { display: block; font: 600 11px/1 var(--mono); letter-spacing: .06em; text-transform: uppercase; color: var(--accent); margin-bottom: 5px; }
+.engine { align-self: flex-end; font: 400 11.5px/1.4 var(--mono); color: var(--muted); max-width: 92%; text-align: right; overflow-wrap: anywhere; }
+.engine::before { content: "engine \203A  "; opacity: .7; }
+.typing { align-self: flex-start; display: flex; gap: 4px; padding: 12px 14px; background: var(--surface-2); border: 1px solid var(--line); border-radius: 14px; border-top-left-radius: 4px; }
+.typing i { width: 6px; height: 6px; border-radius: 50%; background: var(--muted); animation: blink 1s infinite ease-in-out; }
+.typing i:nth-child(2) { animation-delay: .15s; } .typing i:nth-child(3) { animation-delay: .3s; }
+@keyframes blink { 0%, 80%, 100% { opacity: .25; } 40% { opacity: 1; } }
+@keyframes pop { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: none; } }
+
+.composer { border-top: 1px solid var(--line); padding: 12px 16px 14px; display: flex; flex-direction: column; gap: 10px; }
+.chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.chips button { border: 1px solid var(--line); background: var(--surface); border-radius: 999px; padding: 6px 11px; font-size: 13px; }
+.chips button:hover { border-color: var(--accent); color: var(--accent); }
+form { display: flex; gap: 8px; }
+input[type="text"] {
+  flex: 1; min-width: 0; font: inherit; color: var(--fg); background: var(--bg); border: 1px solid var(--line);
+  border-radius: 10px; padding: 11px 13px;
+}
+input[type="text"]::placeholder { color: var(--muted); }
+.send { border: 0; background: var(--accent); color: var(--accent-ink); border-radius: 10px; padding: 0 18px; font-weight: 700; }
+
+/* board */
+.board { padding: 16px; display: flex; flex-direction: column; gap: 14px; }
+.board-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; }
+.board h2 { font: 400 20px/1.1 var(--display); text-transform: none; letter-spacing: .01em; }
+:root[data-persona="bro"] .board h2 { text-transform: uppercase; letter-spacing: .04em; }
+:root[data-persona="sergeant"] .board h2 { text-transform: uppercase; }
+.date { color: var(--muted); font-size: 13px; margin-top: 3px; font-variant-numeric: tabular-nums; }
+.time { display: flex; gap: 6px; }
+.btn { border: 1px solid var(--line); background: var(--surface-2); border-radius: 8px; padding: 7px 11px; font-size: 13px; font-weight: 500; }
+.btn.primary { background: var(--accent); color: var(--accent-ink); border-color: transparent; }
+.btn:hover { filter: brightness(1.05); }
+.note { font-size: 12.5px; color: var(--muted); }
+.habits { display: flex; flex-direction: column; gap: 10px; }
+.habit { border: 1px solid var(--line); border-radius: 12px; padding: 12px 14px; display: grid; gap: 10px; background: var(--bg); }
+.habit-top { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
+.habit h3 { font: 700 15px/1.25 var(--body); overflow-wrap: anywhere; }
+.sched { font-size: 12.5px; color: var(--muted); margin-top: 2px; }
+.streak { text-align: right; flex: none; }
+.streak b { display: block; font: 400 34px/0.95 var(--display); font-variant-numeric: tabular-nums; color: var(--accent); }
+.streak.zero b { color: var(--muted); }
+.streak span { font: 600 10.5px/1 var(--mono); letter-spacing: .06em; text-transform: uppercase; color: var(--muted); }
+.habit-bottom { display: flex; flex-wrap: wrap; align-items: end; justify-content: space-between; gap: 10px; }
+.pill { display: inline-block; font: 600 11px/1 var(--mono); letter-spacing: .04em; text-transform: uppercase; padding: 6px 9px; border-radius: 999px; margin-top: 8px; }
+.pill.done { background: var(--accent-soft); color: var(--accent); }
+.pill.due { border: 1px solid var(--fg); }
+.pill.off { border: 1px solid var(--line); color: var(--muted); }
+.pill.broken { background: var(--bad-soft); color: var(--bad); }
+.week { display: grid; grid-template-columns: repeat(7, 22px); gap: 5px; }
+.week div { display: grid; justify-items: center; gap: 3px; font: 500 10px/1 var(--mono); color: var(--muted); }
+.dot { width: 14px; height: 14px; border-radius: 50%; border: 2px solid transparent; }
+.dot.done { background: var(--accent); }
+.dot.miss { border-color: var(--bad); }
+.dot.off { width: 8px; height: 8px; margin: 3px; background: var(--line); }
+.dot.todo { border-color: var(--accent); }
+.dot.today { box-shadow: 0 0 0 2px var(--bg), 0 0 0 3.5px var(--fg); }
+.empty { color: var(--muted); padding: 18px 4px; }
+
+/* under the hood */
+.hood { display: grid; gap: 16px; }
+.hood-head h2 { font: 700 18px/1.2 var(--body); letter-spacing: -0.01em; }
+.hood-head p { color: var(--muted); margin-top: 4px; max-width: 70ch; }
+.steps { display: grid; gap: 12px; grid-template-columns: repeat(3, minmax(0, 1fr)); counter-reset: s; }
+@media (max-width: 760px) { .steps { grid-template-columns: minmax(0, 1fr); } }
+.step { padding: 14px 16px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); }
+.step::before { counter-increment: s; content: "Step " counter(s); font: 600 11px/1 var(--mono); letter-spacing: .06em; text-transform: uppercase; color: var(--accent); }
+.step h3 { font: 700 15px/1.3 var(--body); margin: 8px 0 4px; }
+.step p { font-size: 13.5px; color: var(--muted); }
+.panes { display: grid; gap: 12px; grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr); }
+@media (max-width: 760px) { .panes { grid-template-columns: minmax(0, 1fr); } }
+.pane { padding: 14px 16px; }
+.pane h3 { font: 600 11px/1 var(--mono); letter-spacing: .06em; text-transform: uppercase; color: var(--muted); margin-bottom: 10px; }
+.pane pre { margin: 0; font: 400 12.5px/1.6 var(--mono); white-space: pre-wrap; overflow-wrap: anywhere; color: var(--fg); }
+.pane pre mark { background: var(--accent-soft); color: var(--accent); padding: 1px 4px; border-radius: 4px; }
+.foot { color: var(--muted); font-size: 12.5px; max-width: 80ch; }
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation: none !important; transition: none !important; scroll-behavior: auto !important; }
+}
+</style>
+<style>body{margin:0}img{max-width:100%}[hidden]{display:none!important}</style>
+</head>
+<body>
+
+<div class="wrap">
+  <header class="top">
+    <div class="brand">
+      <h1>Habit Coach</h1>
+      <p>A habit tracker that texts back. Pick a coach, check in, and watch your streak and the coach's mood change.</p>
+    </div>
+    <ul class="badges">
+      <li>Open model on Nebius</li>
+      <li>ASI:One chat protocol</li>
+      <li>Streaks computed in code</li>
+    </ul>
+  </header>
+
+  <main class="grid">
+    <section class="panel chat" aria-label="Chat with your coach">
+      <div class="chat-head">
+        <div class="avatar" id="avatar" aria-hidden="true"></div>
+        <div class="who">
+          <div class="coach-name" id="coachName"></div>
+          <div class="coach-tag" id="coachTag"></div>
+        </div>
+        <div class="seg" role="radiogroup" aria-label="Choose your coach" id="seg"></div>
+      </div>
+      <div class="log" id="log" role="log" aria-live="polite"></div>
+      <div class="composer">
+        <div class="chips" id="chips"></div>
+        <form id="form" autocomplete="off">
+          <label class="sr" for="msg">Message your coach</label>
+          <input type="text" id="msg" placeholder="Try: done gym ✅" maxlength="200">
+          <button class="send" type="submit">Send</button>
+        </form>
+      </div>
+    </section>
+
+    <aside class="panel board" aria-label="Your habits">
+      <div class="board-head">
+        <div>
+          <h2>Today</h2>
+          <p class="date" id="dateLine"></p>
+        </div>
+        <div class="time">
+          <button class="btn primary" id="nextDay" type="button">Next day</button>
+          <button class="btn" id="reset" type="button">Reset</button>
+        </div>
+      </div>
+      <p class="note">Sample habits. Press Next day to fast-forward the clock and watch a skipped habit break its streak.</p>
+      <ul class="habits" id="habits"></ul>
+    </aside>
+  </main>
+
+  <section class="hood" aria-label="How it works">
+    <div class="hood-head">
+      <h2>Under the hood</h2>
+      <p>The model never touches your data. Plain code owns every streak and check-in, then hands the model a short summary so it only has to find the right tone.</p>
+    </div>
+    <ol class="steps" style="list-style:none;padding:0;margin:0">
+      <li class="step"><h3>You send a message</h3><p>"done gym ✅", "add run mon, wed and fri", "how am I doing?"</p></li>
+      <li class="step"><h3>Code updates the state</h3><p>Check-ins, schedules and streaks are rule-based, so the numbers are always right.</p></li>
+      <li class="step"><h3>The model writes the reply</h3><p>Persona prompt plus the live habit state go to an open model. It can only talk, not change a streak.</p></li>
+    </ol>
+    <div class="panes">
+      <div class="panel pane"><h3>Coach persona (system prompt excerpt)</h3><pre id="personaPane"></pre></div>
+      <div class="panel pane"><h3>Habit state sent with every message (live)</h3><pre id="statePane"></pre></div>
+    </div>
+    <p class="foot">This page runs the same streak rules and coach personalities in your browser, so you can try it without any keys. The deployed agent writes its replies with an open model on Nebius and chats through ASI:One.</p>
+  </section>
+</div>
+
+<script>
+(() => {
+  'use strict';
+  /* ---------- dates (UTC math on YYYY-MM-DD strings, Mon = 0) ---------- */
+  const DAY_NAMES = ['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun'];
+  const pad = n => String(n).padStart(2, '0');
+  const now = new Date();
+  const REAL_TODAY = `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;
+  const utc = s => new Date(s + 'T00:00:00Z');
+  const addDays = (s, n) => { const d = utc(s); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); };
+  const wd = s => (utc(s).getUTCDay() + 6) % 7;
+  const fmt = (s, o) => utc(s).toLocaleDateString('en-GB', Object.assign({ timeZone: 'UTC' }, o));
+  const LONG = { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' };
+  const SHORT = { weekday: 'short', day: 'numeric', month: 'short' };
+
+  /* ---------- engine: a port of habits.py ---------- */
+  const ALL = [0, 1, 2, 3, 4, 5, 6];
+  const isDue = (h, d) => h.schedule.includes(wd(d));
+  function previousDue(h, today) {
+    for (let i = 1; i <= 7; i++) { const d = addDays(today, -i); if (isDue(h, d)) return d; }
+    return null;
+  }
+  function liveStreak(h, today) {
+    if (!h.last_done) return 0;
+    return h.last_done >= previousDue(h, today) ? h.streak : 0;
+  }
+  const isBroken = (h, today) => liveStreak(h, today) === 0 && h.streak > 0;
+  function parseSchedule(text) {
+    const t = text.toLowerCase().trim();
+    if (t === 'daily') return ALL.slice();
+    if (t === 'weekdays') return [0, 1, 2, 3, 4];
+    if (t === 'weekends') return [5, 6];
+    const days = new Set();
+    for (const tok of t.replace(/\band\b/g, ' ').split(/[,\s]+/).filter(Boolean)) {
+      const i = DAY_NAMES.indexOf(tok.slice(0, 3));
+      if (i < 0) return null;
+      days.add(i);
+    }
+    return days.size ? [...days].sort() : null;
+  }
+  function describe(days) {
+    const k = days.join();
+    if (k === ALL.join()) return 'daily';
+    if (k === '0,1,2,3,4') return 'weekdays';
+    if (k === '5,6') return 'weekends';
+    return days.map(i => DAY_NAMES[i][0].toUpperCase() + DAY_NAMES[i].slice(1)).join(', ');
+  }
+  function doneSet(h) {            // rebuild which days the current streak covers
+    const set = new Set();
+    if (!h.last_done || !h.streak) return set;
+    let d = h.last_done, n = h.streak - 1, guard = 0;
+    set.add(d);
+    while (n > 0 && guard++ < 400) { d = addDays(d, -1); if (isDue(h, d)) { set.add(d); n--; } }
+    return set;
+  }
+
+  /* ---------- state ---------- */
+  let S;
+  function seed() {
+    const t = REAL_TODAY;
+    const read = { name: 'Read 20 pages', schedule: [0, 1, 2, 3, 4], streak: 4, last_done: null };
+    read.last_done = previousDue(read, t);
+    const run = { name: 'Run', schedule: [0, 2, 4], streak: 2, last_done: null };
+    run.last_done = previousDue(run, t);
+    const habits = [
+      { name: 'Gym', schedule: ALL.slice(), streak: 6, last_done: addDays(t, -1) },
+      read,
+      { name: 'Meditate', schedule: ALL.slice(), streak: 9, last_done: addDays(t, -3) },
+      run
+    ];
+    habits.forEach(h => { h.log = doneSet(h); });   // days shown as done in the week strip
+    return { today: t, persona: 'sergeant', lastEvent: null, habits };
+  }
+
+  /* ---------- personas ---------- */
+  const pick = a => a[Math.floor(Math.random() * a.length)];
+  const list = a => a.length < 2 ? a.join('') : a.slice(0, -1).join(', ') + ' and ' + a[a.length - 1];
+
+  const GLYPH = {
+    sergeant: '<svg viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="4.5" stroke-linecap="square" stroke-linejoin="miter"><path d="M7 19l17-9 17 9M7 30l17-9 17 9M7 41l17-9 17 9"/></svg>',
+    gran: '<svg viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="3.5" stroke-linecap="round"><circle cx="24" cy="11" r="5" fill="currentColor" stroke="none"/><circle cx="14.5" cy="29" r="8.5"/><circle cx="33.5" cy="29" r="8.5"/><path d="M23 28c.6-1 1.4-1 2 0M6 27l-2-3M42 27l2-3"/></svg>',
+    bro: '<svg viewBox="0 0 48 48" fill="currentColor"><rect x="3" y="17" width="6" height="14" rx="2"/><rect x="9" y="12" width="7" height="24" rx="2"/><rect x="16" y="22" width="16" height="4"/><rect x="32" y="12" width="7" height="24" rx="2"/><rect x="39" y="17" width="6" height="14" rx="2"/></svg>'
+  };
+
+  const PERSONAS = {
+    sergeant: {
+      name: 'Sarge', full: 'Sergeant Iron-Lung',
+      tag: 'Retired drill instructor. Zero tolerance for excuses.',
+      excerpt: 'You are SERGEANT IRON-LUNG ("Sarge"), a retired drill instructor who now runs boot camp for habits.\nVoice: barked orders, CAPS for emphasis, calls the user "recruit".\nWhen they KEEP a streak: grudging respect.\nWhen they SKIP: disappointed fury.\nWhen a streak BREAKS: personal tragedy, demands a comeback today.',
+      intro: () => pick(['Sergeant Iron-Lung reporting. Twenty-two years turning slackers into soldiers. You are next. ATTENTION!', 'Sarge here. I do not do excuses, I do results. Let us see your habits, recruit.']),
+      done: (n, s) => s === 1
+        ? `${n}. LOGGED. Day one, recruit. Every legend starts at day one. Report back tomorrow.`
+        : s < 7 ? `${n}: streak ${s}. ADEQUATE, recruit. Adequate is a start. Again tomorrow, 0600.`
+        : `${s} DAYS of ${n}. I have seen less discipline from whole battalions. Do NOT get comfortable.`,
+      already: n => `You ALREADY logged ${n} today, recruit. Lying to a sergeant? Ten push-ups. NOW.`,
+      added: (n, sc) => `'${n}' is on the board, ${sc}. Miss it and you answer to ME.`,
+      duplicate: n => `'${n}' is already on the board, recruit. Pay attention.`,
+      badschedule: () => 'I did not understand that schedule, recruit. Say daily, weekdays, weekends or days like mon, wed, fri.',
+      which: ns => `Which habit, recruit? I have ${list(ns)}. Speak up!`,
+      due: ns => `RECRUIT! ${list(ns)} still NOT DONE. Move it, move it, MOVE IT.`,
+      broken: (n, w) => `And ${n}? A ${w}-day streak, dead on the floor. Your comeback starts TODAY.`,
+      clear: () => 'Every habit done. I am suspicious. Stay sharp, recruit.',
+      none: () => 'I do not do small talk, recruit. Report a check-in, add a habit, or ask for your status.',
+      empty: () => 'No habits? That is no mission at all. Type: add gym.'
+    },
+    gran: {
+      name: 'Nana', full: 'Grandma Rosalind',
+      tag: 'Sweet, 78, and a master of guilt.',
+      excerpt: 'You are GRANDMA ROSALIND ("Nana"), a sweet 78-year-old master of guilt.\nVoice: warm, passive-aggressive, calls the user "sweetheart" or "dear".\nWhen they KEEP a streak: glowing pride, tells the neighbours.\nWhen they SKIP: wounded sighs, brings up her knees.\nWhen a streak BREAKS: quiet, devastating disappointment, then a soft nudge.',
+      intro: () => pick(["It's Nana, sweetheart. I'll keep an eye on you. No pressure at all. I only raised six children.", "Hello dear, it's Nana. Don't mind me. I'll just be here, checking your habits and my knees."]),
+      done: (n, s) => s === 1
+        ? `Oh sweetheart, you did ${n}! Day one. I told the neighbours already, so don't make me a liar.`
+        : s < 7 ? `${n}, streak ${s}! You're such a good grandchild. Now, why don't you call more, hmm?`
+        : `${s} days of ${n}! Your grandfather never managed a week of anything. I'm so proud I could cry.`,
+      already: n => `Dear, you already told me about ${n}. It's fine. My memory is going, like my knees.`,
+      added: (n, sc) => `'${n}', how lovely, ${sc}. I'll be here waiting. Don't worry about me.`,
+      duplicate: n => `Sweetheart, we already have '${n}'. It's all right. I'll write it down again.`,
+      badschedule: () => "I didn't follow that schedule, dear. Try daily, weekdays, weekends, or days like mon, wed, fri.",
+      which: ns => `Which one, sweetheart? I have ${list(ns)}. Take your time, I'm not going anywhere.`,
+      due: ns => `No, no, don't worry about me, dear... but ${list(ns)} ${ns.length > 1 ? "aren't" : "isn't"} done. My knees ache just thinking about it.`,
+      broken: (n, w) => `And ${n}... ${w} days, and then nothing. I'm not angry, just disappointed. Try again, sweetheart.`,
+      clear: () => 'Everything done today? Such a good grandchild. Now, call your grandmother.',
+      none: () => "Sweetheart, I'm just an old lady. Tell me what you did, or ask how you're doing.",
+      empty: () => 'No habits yet, dear? Type: add gym. I do worry.'
+    },
+    bro: {
+      name: 'Chad', full: 'Chad "Gainz" Broderick',
+      tag: 'Treats every habit like a lift. Believes in you.',
+      excerpt: 'You are CHAD "GAINZ" BRODERICK, a gym bro who treats every habit as a lift.\nVoice: hype slang (bro, king, locked in, gains, no cap).\nWhen they KEEP a streak: explosive hype, compares it to a PR.\nWhen they SKIP: "bro what happened", frames it as skipping leg day.\nWhen a streak BREAKS: dramatic mourning, then "we reset and we run it back".',
+      intro: () => pick(['YO it\'s Chad "Gainz" Broderick, your new coach. Zero skipped days, only PRs. Let\'s gooo!', 'Bro, Chad here. I believe in you more than you believe in you. Locked in?']),
+      done: (n, s) => s === 1
+        ? `${n} LOCKED IN, king! Day one is the hardest rep. Let's gooo!`
+        : s < 7 ? `${n}, streak ${s}! That's a legit PR, no cap. Keep stacking.`
+        : `${s} straight days of ${n}?! Bro, you're built different. Absolute gains.`,
+      already: n => `Bro, you already logged ${n}. Counting reps twice is skipping leg day.`,
+      added: (n, sc) => `'${n}' added, king, ${sc}. We run it up every day.`,
+      duplicate: n => `Bro, '${n}' is already on the plan. Don't double-count the reps.`,
+      badschedule: () => "Didn't catch that schedule, bro. Say daily, weekdays, weekends, or days like mon, wed, fri.",
+      which: ns => `Which lift, king? I've got ${list(ns)}.`,
+      due: ns => `Bro what happened? ${list(ns)} still not done. Don't skip leg day on life.`,
+      broken: (n, w) => `${n} streak died at ${w}. Rest in peace. We reset and we run it back.`,
+      clear: () => 'All habits crushed today, king. Gains secured.',
+      none: () => 'Bro, I only speak gains. Log a rep, add a habit, or ask how you\'re doing.',
+      empty: () => 'No habits yet, bro? Type: add gym. Let\'s build.'
+    }
+  };
+  const ALIASES = { sergeant: 'sergeant', sarge: 'sergeant', drill: 'sergeant', gran: 'gran', grandma: 'gran', nana: 'gran', grandmother: 'gran', bro: 'bro', gymbro: 'bro', chad: 'bro', gainz: 'bro' };
+
+  /* ---------- understanding the message (plain regex, no model) ---------- */
+  const DONE = /\b(done|did|finished|completed|smashed|hit|crushed|logged)\b|✅|✔/i;
+  const STATUS = /\b(how|status|doing|left|due|nudge|streaks?|today|remind|check ?in)\b/i;
+  const PERSONA_RE = new RegExp('\\b(?:switch|change|be|use|talk to|give me)\\b.*?\\b(' + Object.keys(ALIASES).join('|') + ')\\b', 'i');
+  const ADD = /^\s*(?:please\s+)?(?:add|track|new habit)[: ]+(?:a\s+)?(?:habit\s+)?["“']?(.+?)["”']?(?:\s+(daily|every ?day|weekdays|weekends|(?:(?:mon|tue|wed|thu|fri|sat|sun)\w*[,\s]*(?:and\s+)?)+))?\s*$/i;
+
+  function findHabit(low) {
+    for (const h of S.habits) if (low.includes(h.name.toLowerCase())) return h;
+    const words = low.split(/[^a-z0-9]+/);
+    for (const h of S.habits) {
+      const key = h.name.toLowerCase().split(' ')[0].slice(0, 5);
+      if (key.length >= 3 && words.some(w => w.startsWith(key))) return h;
+    }
+    return null;
+  }
+  const dueNames = () => S.habits.filter(h => isDue(h, S.today) && h.last_done !== S.today).map(h => h.name);
+  const brokenList = () => S.habits.filter(h => isBroken(h, S.today)).map(h => ({ name: h.name, was: h.streak }));
+
+  function statusReply(P) {
+    if (!S.habits.length) return P.empty();
+    const due = dueNames(), broken = brokenList();
+    const parts = [];
+    if (due.length) parts.push(P.due(due));
+    else parts.push(P.clear());
+    if (broken.length) parts.push(P.broken(broken[0].name, broken[0].was));
+    return parts.join(' ');
+  }
+
+  /* One turn: apply the message to the state, return the engine log and what to say. */
+  function act(text) {
+    const low = text.toLowerCase();
+    let m = low.match(PERSONA_RE);
+    if (m) {
+      const p = ALIASES[m[1]];
+      setPersona(p);
+      return { log: `set_persona("${p}")`, say: () => PERSONAS[p].intro() };
+    }
+    m = text.match(ADD);
+    if (m) {
+      let name = m[1].trim();
+      name = name[0].toUpperCase() + name.slice(1);
+      const raw = (m[2] || 'daily').toLowerCase().replace(/every ?day/, 'daily').trim();
+      const days = parseSchedule(raw);
+      if (!days) return { log: `add_habit("${name}", "${raw}") → schedule not understood`, say: P => P.badschedule() };
+      if (S.habits.some(h => h.name.toLowerCase() === name.toLowerCase()))
+        return { log: `add_habit("${name}") → already exists`, say: P => P.duplicate(name) };
+      S.habits.push({ name, schedule: days, streak: 0, last_done: null, log: new Set() });
+      S.lastEvent = `They just added a new habit '${name}' (${describe(days)}).`;
+      return { log: `add_habit("${name}", "${describe(days)}")`, say: P => P.added(name, describe(days)) };
+    }
+    if (DONE.test(text)) {
+      const h = findHabit(low);
+      if (!h) return { log: 'check_in() → no habit matched', say: P => P.which(S.habits.map(x => x.name)) };
+      if (h.last_done === S.today) {
+        S.lastEvent = `They claimed '${h.name}' again but it was already logged today.`;
+        return { log: `check_in("${h.name}") → already logged today`, say: P => P.already(h.name) };
+      }
+      const before = liveStreak(h, S.today);
+      h.streak = before + 1; h.last_done = S.today; h.log.add(S.today);
+      S.lastEvent = `They just checked in '${h.name}'. Streak is now ${h.streak}.`;
+      return { log: `check_in("${h.name}") → streak ${before} → ${h.streak}`, say: P => P.done(h.name, h.streak) };
+    }
+    if (STATUS.test(low)) return { log: 'status() → read-only', say: P => statusReply(P) };
+    return { log: 'no action', say: P => P.none() };
+  }
+
+  /* ---------- rendering ---------- */
+  const $ = id => document.getElementById(id);
+  const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
+  const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const sleep = ms => new Promise(r => setTimeout(r, reduced ? 0 : ms));
+  const log = $('log');
+  const toBottom = () => { log.scrollTop = log.scrollHeight; };
+
+  function renderCoach() {
+    const P = PERSONAS[S.persona];
+    document.documentElement.dataset.persona = S.persona;
+    $('avatar').innerHTML = GLYPH[S.persona];
+    $('coachName').textContent = P.full;
+    $('coachTag').textContent = P.tag;
+    $('personaPane').textContent = P.excerpt;
+    document.querySelectorAll('#seg button').forEach(b => b.setAttribute('aria-checked', String(b.dataset.p === S.persona)));
+  }
+  function buildSeg() {
+    const seg = $('seg');
+    for (const k of Object.keys(PERSONAS)) {
+      const b = el('button'); b.type = 'button'; b.dataset.p = k; b.setAttribute('role', 'radio');
+      b.innerHTML = GLYPH[k]; b.appendChild(document.createTextNode(PERSONAS[k].name));
+      b.addEventListener('click', () => {
+        if (S.persona === k) return;
+        setPersona(k);
+        addEngine(`set_persona("${k}")`);
+        enqueue(() => coachSay(PERSONAS[k].intro()));
+      });
+      seg.appendChild(b);
+    }
+  }
+  function setPersona(p) { S.persona = p; renderCoach(); }
+
+  function stateText() {
+    const lines = [`Today is ${fmt(S.today, LONG)}.`];
+    for (const h of S.habits) {
+      const st = liveStreak(h, S.today);
+      let status = h.last_done === S.today ? 'DONE today' : !isDue(h, S.today) ? 'not scheduled today' : 'DUE today, not done yet';
+      if (isBroken(h, S.today)) status += `, STREAK BROKEN (was ${h.streak})`;
+      lines.push(`- ${h.name}: streak ${st}, ${status}`);
+    }
+    if (!S.habits.length) lines.push('- (no habits yet; encourage them to add one)');
+    return lines.join('\n') + (S.lastEvent ? `\nJUST HAPPENED: ${S.lastEvent}` : '');
+  }
+
+  function renderBoard() {
+    $('dateLine').textContent = fmt(S.today, SHORT) + (S.today === REAL_TODAY ? '' : '  (simulated)');
+    const ul = $('habits');
+    ul.textContent = '';
+    if (!S.habits.length) ul.appendChild(el('li', 'empty', 'No habits yet. Tell the coach: add gym.'));
+    for (const h of S.habits) {
+      const st = liveStreak(h, S.today), done = h.last_done === S.today, due = isDue(h, S.today), broken = isBroken(h, S.today);
+      const li = el('li', 'habit');
+      const top = el('div', 'habit-top');
+      const info = el('div');
+      info.appendChild(el('h3', null, h.name));
+      info.appendChild(el('div', 'sched', describe(h.schedule)));
+      let pill;
+      if (done) pill = el('span', 'pill done', 'Done today');
+      else if (broken) pill = el('span', 'pill broken', `Broken, was ${h.streak}`);
+      else if (due) pill = el('span', 'pill due', 'Due today');
+      else pill = el('span', 'pill off', 'Not scheduled');
+      info.appendChild(pill);
+      const stk = el('div', 'streak' + (st === 0 ? ' zero' : ''));
+      stk.appendChild(el('b', null, String(st)));
+      stk.appendChild(el('span', null, 'streak'));
+      top.append(info, stk);
+
+      const bottom = el('div', 'habit-bottom');
+      const week = el('div', 'week'); week.setAttribute('role', 'img');
+      const ds = h.log; const bits = [];
+      for (let i = 6; i >= 0; i--) {
+        const d = addDays(S.today, -i);
+        const cell = el('div');
+        let cls = 'off', word = 'not scheduled';
+        if (ds.has(d)) { cls = 'done'; word = 'done'; }
+        else if (d === S.today && isDue(h, d)) { cls = 'todo'; word = 'due'; }
+        else if (isDue(h, d)) { cls = 'miss'; word = 'missed'; }
+        cell.appendChild(el('span', 'dot ' + cls + (d === S.today ? ' today' : '')));
+        cell.appendChild(el('span', null, DAY_NAMES[wd(d)][0].toUpperCase()));
+        week.appendChild(cell);
+        bits.push(`${DAY_NAMES[wd(d)]} ${word}`);
+      }
+      week.setAttribute('aria-label', 'Last seven days: ' + bits.join(', '));
+      bottom.appendChild(week);
+      if (!done) {
+        const b = el('button', 'btn', 'Check in'); b.type = 'button';
+        b.addEventListener('click', () => send(`done ${h.name} ✅`));
+        bottom.appendChild(b);
+      }
+      li.append(top, bottom);
+      ul.appendChild(li);
+    }
+    $('statePane').textContent = stateText();
+  }
+
+  function addMsg(role, text) {
+    const m = el('div', 'msg ' + role);
+    if (role === 'coach') m.appendChild(el('span', 'by', PERSONAS[S.persona].name));
+    m.appendChild(document.createTextNode(text));
+    log.appendChild(m); toBottom();
+  }
+  function addEngine(text) { log.appendChild(el('div', 'engine', text)); toBottom(); }
+
+  let chain = Promise.resolve();
+  const enqueue = fn => { chain = chain.then(fn).catch(() => {}); };
+  async function coachSay(text) {
+    const t = el('div', 'typing'); t.append(el('i'), el('i'), el('i'));
+    log.appendChild(t); toBottom();
+    await sleep(600);
+    t.remove();
+    addMsg('coach', text);
+  }
+
+  function send(text) {
+    text = text.trim();
+    if (!text) return;
+    addMsg('user', text);
+    const turn = act(text);
+    addEngine(turn.log);
+    renderBoard();
+    const P = PERSONAS[S.persona];
+    const reply = typeof turn.say === 'function' ? (turn.say.length ? turn.say(P) : turn.say()) : turn.say;
+    enqueue(() => coachSay(reply));
+  }
+
+  function nextDay() {
+    S.today = addDays(S.today, 1);
+    S.lastEvent = `A new day started (${fmt(S.today, SHORT)}).`;
+    renderBoard();
+    addEngine(`next_day() → ${fmt(S.today, SHORT)}; nag()`);
+    const P = PERSONAS[S.persona];
+    enqueue(() => coachSay(statusReply(P)));
+  }
+
+  function start() {
+    S = seed();
+    log.textContent = '';
+    renderCoach(); renderBoard();
+    const P = PERSONAS[S.persona];
+    addMsg('coach', P.intro());
+    addEngine('nag() → scheduled check-in');
+    addMsg('coach', statusReply(P));
+  }
+
+  /* ---------- wiring ---------- */
+  buildSeg();
+  const chips = ['done gym ✅', 'add journal weekdays', 'how am I doing?', 'switch to gran'];
+  for (const c of chips) {
+    const b = el('button', null, c); b.type = 'button';
+    b.addEventListener('click', () => send(c));
+    $('chips').appendChild(b);
+  }
+  $('form').addEventListener('submit', e => { e.preventDefault(); const i = $('msg'); send(i.value); i.value = ''; i.focus(); });
+  $('nextDay').addEventListener('click', nextDay);
+  $('reset').addEventListener('click', () => { chain = Promise.resolve(); start(); });
+  start();
+})();
+</script>
+
+</body>
+</html>
